@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17253a">
+<title>鹈鹕骑行 / PELICAN ON A BICYCLE</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #fff7e8;
+  --muted: rgba(255, 247, 232, .72);
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: #17253a;
+  color: var(--ink);
+  font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+#stage, #sky, #rig { position: fixed; inset: 0; width: 100%; height: 100%; }
+#stage { overflow: hidden; }
+#sky { display: block; pointer-events: none; }
+#rig { display: block; pointer-events: none; }
+.vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 42%, rgba(5, 10, 22, .18) 100%);
+}
+.grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: .13;
+  mix-blend-mode: soft-light;
+  background-image:
+    repeating-radial-gradient(circle at 17% 31%, rgba(255,255,255,.32) 0 0.45px, transparent .65px 3px),
+    repeating-radial-gradient(circle at 72% 68%, rgba(0,0,0,.32) 0 0.5px, transparent .7px 4px);
+}
+.title {
+  position: fixed;
+  z-index: 3;
+  top: max(26px, env(safe-area-inset-top));
+  left: max(28px, env(safe-area-inset-left));
+  max-width: min(620px, calc(100vw - 56px));
+  pointer-events: none;
+  text-shadow: 0 2px 20px rgba(8, 15, 29, .3);
+}
+.title h1 {
+  margin: 0;
+  font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif;
+  font-size: clamp(17px, 2.1vw, 25px);
+  font-weight: 400;
+  letter-spacing: .045em;
+}
+.title p {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.hud {
+  position: fixed;
+  z-index: 3;
+  left: max(28px, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 20px;
+  align-items: baseline;
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 12px rgba(8, 15, 29, .5);
+  pointer-events: none;
+}
+.metric { display: grid; gap: 3px; }
+.metric span {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.metric strong { font-size: 15px; font-weight: 500; }
+.controls {
+  position: fixed;
+  z-index: 3;
+  right: max(28px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  color: rgba(255, 247, 232, .68);
+  font: 10px/1.8 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .06em;
+  text-align: right;
+  pointer-events: none;
+}
+#ding {
+  position: fixed;
+  z-index: 4;
+  top: 24%;
+  left: 67%;
+  color: #fff0b0;
+  font: 600 13px ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .08em;
+  opacity: 0;
+  transform: translateY(5px) scale(.96);
+  text-shadow: 0 1px 14px rgba(255, 206, 120, .75);
+  pointer-events: none;
+  transition: opacity .16s ease, transform .16s ease;
+}
+#ding.visible { opacity: 1; transform: translateY(0) scale(1); }
+@media (max-width: 520px) {
+  .title { top: max(20px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); }
+  .title p { max-width: 230px; line-height: 1.6; }
+  .hud { left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); gap: 14px; }
+  .controls { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<main id="stage" aria-label="A pelican rides a bicycle through a changing landscape">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <svg id="rig" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Side-profile pelican riding a bicycle to the right">
+    <defs>
+      <linearGradient id="framePaint" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f2bc78"/>
+        <stop offset=".48" stop-color="#c96d4d"/>
+        <stop offset="1" stop-color="#793f45"/>
+      </linearGradient>
+      <linearGradient id="featherPaint" x1=".15" y1=".1" x2=".85" y2="1">
+        <stop offset="0" stop-color="#fff5da"/>
+        <stop offset=".46" stop-color="#ded8c4"/>
+        <stop offset="1" stop-color="#9caab0"/>
+      </linearGradient>
+      <linearGradient id="wingPaint" x1=".1" y1=".1" x2=".9" y2=".9">
+        <stop offset="0" stop-color="#c4cbd0"/>
+        <stop offset=".52" stop-color="#8899a6"/>
+        <stop offset="1" stop-color="#5a6e7d"/>
+      </linearGradient>
+      <linearGradient id="billPaint" x1="0" y1="0" x2=".15" y2="1">
+        <stop offset="0" stop-color="#efbd64"/>
+        <stop offset=".55" stop-color="#e58d45"/>
+        <stop offset="1" stop-color="#c95e3e"/>
+      </linearGradient>
+      <filter id="birdShadow" x="-30%" y="-30%" width="170%" height="170%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/>
+        <feOffset dy="3" result="offset"/>
+        <feComponentTransfer><feFuncA type="linear" slope=".28"/></feComponentTransfer>
+        <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+
+    <g id="bicycle" aria-label="Side-profile bicycle">
+      <g id="rearWheel" data-cx="410" data-cy="510" data-r="105" transform="rotate(0 410 510)">
+        <circle cx="410" cy="510" r="105" fill="#17222a"/>
+        <circle cx="410" cy="510" r="98" fill="none" stroke="#69747a" stroke-width="2" opacity=".8"/>
+        <circle cx="410" cy="510" r="91" fill="#18252e"/>
+        <g stroke="#c3c6b8" stroke-width="1.25" opacity=".68">
+          <line x1="410" y1="419" x2="410" y2="601"/>
+          <line x1="319" y1="510" x2="501" y2="510"/>
+          <line x1="345.65" y1="445.65" x2="474.35" y2="574.35"/>
+          <line x1="345.65" y1="574.35" x2="474.35" y2="445.65"/>
+          <line x1="375.15" y1="425.85" x2="444.85" y2="594.15"/>
+          <line x1="325.85" y1="475.15" x2="494.15" y2="544.85"/>
+          <line x1="325.85" y1="544.85" x2="494.15" y2="475.15"/>
+          <line x1="375.15" y1="594.15" x2="444.85" y2="425.85"/>
+        </g>
+        <circle cx="410" cy="510" r="10" fill="#d9b786"/>
+        <circle cx="410" cy="510" r="4" fill="#3c4448"/>
+      </g>
+
+      <g id="frontWheel" data-cx="790" data-cy="510" data-r="105" transform="rotate(0 790 510)">
+        <circle cx="790" cy="510" r="105" fill="#17222a"/>
+        <circle cx="790" cy="510" r="98" fill="none" stroke="#69747a" stroke-width="2" opacity=".8"/>
+        <circle cx="790" cy="510" r="91" fill="#18252e"/>
+        <g stroke="#c3c6b8" stroke-width="1.25" opacity=".68">
+          <line x1="790" y1="419" x2="790" y2="601"/>
+          <line x1="699" y1="510" x2="881" y2="510"/>
+          <line x1="725.65" y1="445.65" x2="854.35" y2="574.35"/>
+          <line x1="725.65" y1="574.35" x2="854.35" y2="445.65"/>
+          <line x1="755.15" y1="425.85" x2="824.85" y2="594.15"/>
+          <line x1="705.85" y1="475.15" x2="874.15" y2="544.85"/>
+          <line x1="705.85" y1="544.85" x2="874.15" y2="475.15"/>
+          <line x1="755.15" y1="594.15" x2="824.85" y2="425.85"/>
+        </g>
+        <circle cx="790" cy="510" r="10" fill="#d9b786"/>
+        <circle cx="790" cy="510" r="4" fill="#3c4448"/>
+      </g>
+
+      <g fill="none" stroke="url(#framePaint)" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M410 510 L530 378 L600 510 L410 510" stroke-width="10"/>
+        <path d="M530 378 L730 385 L600 510" stroke-width="10"/>
+        <path d="M730 385 L790 510" stroke-width="10"/>
+        <path d="M722 372 L738 398" stroke-width="13"/>
+        <path d="M520 373 L539 373" stroke-width="8"/>
+        <path d="M521 365 Q535 356 554 364 L558 371 Q543 368 526 375 Z" stroke-width="3"/>
+        <path d="M786 354 L814 340 L830 340" stroke-width="8"/>
+        <path d="M811 340 L820 326" stroke-width="6"/>
+        <path d="M830 340 L839 345" stroke-width="6"/>
+        <path d="M784 353 L777 363" stroke-width="6"/>
+      </g>
+      <path d="M410 510 L600 510" fill="none" stroke="#a9a69a" stroke-width="5" opacity=".9"/>
+      <path d="M410 510 L530 378 M530 378 L730 385 M730 385 L600 510 M600 510 L410 510" fill="none" stroke="#f3d09a" stroke-width="1.5" opacity=".55"/>
+      <circle cx="600" cy="510" r="17" fill="#4a4741" stroke="#e5b371" stroke-width="4"/>
+      <g id="crank" transform="rotate(0 600 510)">
+        <line x1="600" y1="510" x2="643" y2="510" stroke="#e7bd7b" stroke-width="7" stroke-linecap="round"/>
+        <line x1="600" y1="510" x2="557" y2="510" stroke="#c9b080" stroke-width="7" stroke-linecap="round"/>
+        <line x1="636" y1="510" x2="650" y2="510" stroke="#242c31" stroke-width="7" stroke-linecap="round"/>
+        <line x1="550" y1="510" x2="564" y2="510" stroke="#242c31" stroke-width="7" stroke-linecap="round"/>
+      </g>
+      <g id="bellRipple" pointer-events="none">
+        <circle id="rippleOne" cx="817" cy="340" r="5" fill="none" stroke="#ffe8a6" stroke-width="2" opacity="0"/>
+        <circle id="rippleTwo" cx="817" cy="340" r="5" fill="none" stroke="#ffe8a6" stroke-width="1.5" opacity="0"/>
+      </g>
+      <g aria-hidden="true">
+        <circle cx="817" cy="340" r="4" fill="#eacb87" stroke="#765c48" stroke-width="1"/>
+        <path d="M810 342 L824 342" stroke="#eacb87" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <line id="ground" x1="0" y1="615" x2="1200" y2="615" data-y="615" stroke="#26323a" stroke-width="1.5" opacity=".5"/>
+
+    <g id="pelican" data-beak-x="866" data-tail-x="575" filter="url(#birdShadow)">
+      <path d="M621 310 Q594 296 575 302 Q591 317 577 331 Q602 330 625 338 Z"
+            fill="#aebbc0" stroke="#71818a" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M592 313 Q606 314 619 322" fill="none" stroke="#f0d7a4" stroke-width="2" opacity=".85"/>
+
+      <g id="farLeg" opacity=".28" fill="none" stroke="#9e7660" stroke-linecap="round" stroke-linejoin="round">
+        <path id="farThigh" d="" stroke-width="16"/>
+        <path id="farShin" d="" stroke-width="11"/>
+        <path id="farFoot" d="" fill="#bb7650" stroke="#825b4d" stroke-width="1.5"/>
+      </g>
+
+      <path d="M600 330 C610 300 643 284 679 286 C713 287 748 305 758 326
+               C767 346 747 366 718 373 C680 383 631 371 608 352
+               C598 344 595 337 600 330 Z"
+            fill="url(#featherPaint)" stroke="#71838b" stroke-width="2.5"/>
+      <path d="M702 308 C718 291 724 269 730 249 C733 236 741 228 752 229
+               L758 246 C747 256 749 278 745 295 C741 313 731 326 716 333 Z"
+            fill="url(#featherPaint)" stroke="#73818a" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M607 334 C620 306 649 294 681 294 C711 295 737 309 748 327
+               C730 317 709 313 685 314 C655 314 630 325 611 345 Z"
+            fill="#f3ead4" opacity=".74"/>
+
+      <path d="M621 320 C632 303 659 299 688 304 C710 308 727 320 731 333
+               C711 328 696 330 681 340 C659 354 639 351 621 340 Z"
+            fill="url(#wingPaint)" stroke="#657883" stroke-width="2"/>
+      <path d="M633 322 Q655 315 684 319 M629 332 Q655 326 681 330 M633 342 Q654 337 673 339"
+            fill="none" stroke="#d7d9d0" stroke-width="2" opacity=".65" stroke-linecap="round"/>
+      <path d="M622 318 Q650 300 684 303" fill="none" stroke="#ffe1a0" stroke-width="3" opacity=".84" stroke-linecap="round"/>
+
+      <path d="M767 232 Q815 226 866 238 Q823 247 774 246 Z"
+            fill="url(#billPaint)" stroke="#a95b3d" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M773 244 C801 247 834 263 861 258 Q831 273 800 264 Q783 260 773 250 Z"
+            fill="#cf7147" stroke="#a95b3d" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M785 247 Q819 250 851 257" fill="none" stroke="#f6ca7b" stroke-width="2" opacity=".8"/>
+      <circle cx="744" cy="233" r="34" fill="url(#featherPaint)" stroke="#73818a" stroke-width="2.5"/>
+      <path d="M721 219 Q739 198 761 207" fill="none" stroke="#ffe3a2" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="757" cy="226" r="4.3" fill="#29343a"/>
+      <circle cx="758.5" cy="224.5" r="1.25" fill="#fff5d8"/>
+      <path d="M766 239 Q773 241 779 240" fill="none" stroke="#9a5944" stroke-width="1.4"/>
+
+      <g id="nearLeg" fill="none" stroke="#d28a58" stroke-linecap="round" stroke-linejoin="round">
+        <path id="nearThigh" d="" stroke-width="19"/>
+        <path id="nearShin" d="" stroke-width="13"/>
+        <path id="nearFoot" d="" fill="#df9558" stroke="#865748" stroke-width="1.6"/>
+      </g>
+      <path d="M620 306 Q648 286 679 289 M696 291 Q719 275 727 250"
+            fill="none" stroke="#ffe2a0" stroke-width="3" opacity=".82" stroke-linecap="round"/>
+    </g>
+  </svg>
+
+  <header class="title">
+    <h1>鹈鹕骑行 / PELICAN ON A BICYCLE</h1>
+    <p>Where the road unwinds, the sky learns to fly</p>
+  </header>
+
+  <section class="hud" aria-label="Ride statistics">
+    <div class="metric"><span>Distance</span><strong id="distance">0 m</strong></div>
+    <div class="metric"><span>Speed</span><strong id="speed">18 km/h</strong></div>
+  </section>
+  <aside class="controls" aria-label="Controls">
+    ← slower &nbsp; / &nbsp; → faster<br>
+    Space or click to ring the bell &nbsp; / &nbsp; N night
+  </aside>
+  <div id="ding" aria-live="polite">Ding!</div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("sky");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const rig = document.getElementById("rig");
+  const rearWheel = document.getElementById("rearWheel");
+  const frontWheel = document.getElementById("frontWheel");
+  const crank = document.getElementById("crank");
+  const pelican = document.getElementById("pelican");
+  const distanceReadout = document.getElementById("distance");
+  const speedReadout = document.getElementById("speed");
+  const dingLabel = document.getElementById("ding");
+  const rippleOne = document.getElementById("rippleOne");
+  const rippleTwo = document.getElementById("rippleTwo");
+  const groundY = 615;
+  const rearCx = 410;
+  const frontCx = 790;
+  const wheelR = 105;
+  const crankCx = 600;
+  const crankCy = 510;
+  const crankR = 43;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    elapsed: 0,
+    distance: 0,
+    speed: 18,
+    wheelAngle: 0,
+    crankAngle: -Math.PI / 2,
+    bob: 0,
+    nightOverride: false,
+    bellAge: 10,
+    bellLabelAge: 10,
+    dustTimer: 0,
+    pebbleTimer: 0,
+    particles: []
+  };
+
+  let viewWidth = window.innerWidth;
+  let viewHeight = window.innerHeight;
+  let pixelRatio = 1;
+  let lastTime = 0;
+
+  const palettes = [
+    { top: "#35476f", middle: "#b77976", horizon: "#f0ac79", land: "#50596b" },
+    { top: "#78b4d0", middle: "#b7d5d4", horizon: "#e5d7b1", land: "#49685f" },
+    { top: "#413e65", middle: "#b76e68", horizon: "#ef9b65", land: "#4b4d5b" },
+    { top: "#101a38", middle: "#273452", horizon: "#566177", land: "#303947" },
+    { top: "#35476f", middle: "#b77976", horizon: "#f0ac79", land: "#50596b" }
+  ];
+
+  const stars = [];
+  let seed = 93741;
+  function seededRandom() {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  }
+  for (let i = 0; i < 95; i++) {
+    stars.push({
+      x: seededRandom() * 1200,
+      y: 22 + seededRandom() * 320,
+      r: 0.5 + seededRandom() * 1.25,
+      phase: seededRandom() * Math.PI * 2
+    });
+  }
+  const grain = [];
+  for (let i = 0; i < 180; i++) {
+    grain.push({ x: seededRandom() * 1200, y: seededRandom() * 700, a: 0.025 + seededRandom() * 0.035 });
+  }
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function wrap(value, period) {
+    return ((value % period) + period) % period;
+  }
+
+  function rgb(hex) {
+    const value = hex.replace("#", "");
+    return [
+      parseInt(value.slice(0, 2), 16),
+      parseInt(value.slice(2, 4), 16),
+      parseInt(value.slice(4, 6), 16)
+    ];
+  }
+
+  function blendColor(first, second, amount) {
+    const a = rgb(first);
+    const b = rgb(second);
+    const t = clamp(amount, 0, 1);
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+  }
+
+  function getPalette(phase) {
+    if (state.nightOverride) {
+      return { top: "#101a38", middle: "#273452", horizon: "#566177", land: "#303947" };
+    }
+    const scaled = phase * (palettes.length - 1);
+    const index = Math.floor(scaled);
+    const t = scaled - index;
+    const a = palettes[index];
+    const b = palettes[Math.min(index + 1, palettes.length - 1)];
+    return {
+      top: blendColor(a.top, b.top, t),
+      middle: blendColor(a.middle, b.middle, t),
+      horizon: blendColor(a.horizon, b.horizon, t),
+      land: blendColor(a.land, b.land, t)
+    };
+  }
+
+  function resize() {
+    viewWidth = window.innerWidth;
+    viewHeight = window.innerHeight;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(viewWidth * pixelRatio);
+    canvas.height = Math.round(viewHeight * pixelRatio);
+    canvas.style.width = `${viewWidth}px`;
+    canvas.style.height = `${viewHeight}px`;
+    if (reducedMotion) renderScene();
+  }
+
+  function drawCloud(x, y, scale, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(255,244,226,.7)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 44 * scale, 9 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - 21 * scale, y - 4 * scale, 22 * scale, 11 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 16 * scale, y - 7 * scale, 27 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawHillLayer(baseY, amplitude, period, offset, color, opacity) {
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(-10, 620);
+    for (let x = -10; x <= 1210; x += 8) {
+      const phase = ((x + offset) / period) * Math.PI * 2;
+      const y = baseY + Math.sin(phase) * amplitude
+        + Math.sin(phase * 0.51 + 1.7) * amplitude * 0.32
+        + Math.sin(phase * 1.83 + 0.4) * amplitude * 0.1;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(1210, 620);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSkyAndHills(palette, phase, seconds, nightStrength) {
+    const gradient = ctx.createLinearGradient(0, 0, 0, 620);
+    gradient.addColorStop(0, palette.top);
+    gradient.addColorStop(0.55, palette.middle);
+    gradient.addColorStop(1, palette.horizon);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1200, 700);
+
+    for (const star of stars) {
+      const twinkle = 0.45 + 0.55 * Math.sin(seconds * 1.7 + star.phase);
+      const alpha = nightStrength * twinkle * 0.82;
+      if (alpha > 0.02) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#fff3d4";
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    const orbitPhase = state.nightOverride ? 0.72 : phase;
+    const isNight = state.nightOverride || phase > 0.72;
+    const orbProgress = isNight ? wrap((orbitPhase - 0.72) / 0.28, 1) : clamp(orbitPhase / 0.72, 0, 1);
+    const orbX = isNight ? 1070 - orbProgress * 780 : -80 + orbProgress * 1360;
+    const orbY = 205 - Math.sin(orbProgress * Math.PI) * 125;
+    const orbAlpha = state.nightOverride ? 1 : (isNight ? 0.9 : 0.92);
+    ctx.save();
+    ctx.globalAlpha = orbAlpha;
+    const glow = ctx.createRadialGradient(orbX, orbY, 8, orbX, orbY, 76);
+    glow.addColorStop(0, isNight ? "rgba(214,231,255,.55)" : "rgba(255,215,151,.55)");
+    glow.addColorStop(1, "rgba(255,215,151,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, 76, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isNight ? "#e1e9ed" : "#ffe1aa";
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, isNight ? 19 : 25, 0, Math.PI * 2);
+    ctx.fill();
+    if (isNight) {
+      ctx.fillStyle = palette.top;
+      ctx.beginPath();
+      ctx.arc(orbX + 8, orbY - 5, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const cloudShift = state.distance * 2.2;
+    for (let i = 0; i < 5; i++) {
+      const x = wrap(i * 295 - cloudShift, 1500) - 140;
+      const y = 135 + (i % 3) * 48;
+      drawCloud(x, y, 0.7 + (i % 2) * 0.23, (1 - nightStrength) * 0.19);
+    }
+
+    const sceneryShift = state.distance * 42;
+    drawHillLayer(431, 48, 510, sceneryShift * 0.12, blendColor(palette.land, "#727e8b", 0.45), 0.75);
+    drawHillLayer(490, 34, 390, sceneryShift * 0.24, blendColor(palette.land, "#586c69", 0.2), 0.9);
+    drawHillLayer(548, 25, 280, sceneryShift * 0.42, palette.land, 1);
+  }
+
+  function drawBirds(seconds) {
+    const shift = state.distance * 2.6;
+    for (let i = 0; i < 6; i++) {
+      const x = wrap(i * 243 + 95 - shift, 1450) - 120;
+      const y = 214 + (i % 3) * 27 + Math.sin(seconds * 0.8 + i) * 2;
+      ctx.strokeStyle = "rgba(33,47,59,.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y + 2);
+      ctx.quadraticCurveTo(x - 3, y - 5, x, y);
+      ctx.quadraticCurveTo(x + 4, y - 5, x + 9, y + 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawFenceAndGrass() {
+    const shift = state.distance * 13;
+    ctx.save();
+    ctx.strokeStyle = "rgba(81,70,55,.52)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 584);
+    ctx.lineTo(1200, 584);
+    ctx.moveTo(0, 600);
+    ctx.lineTo(1200, 600);
+    ctx.stroke();
+
+    for (let i = 0; i < 15; i++) {
+      const x = wrap(i * 103 + 37 - shift, 1545) - 150;
+      ctx.fillStyle = "rgba(76,66,54,.68)";
+      ctx.fillRect(x - 2, 574, 4, 42);
+      ctx.fillStyle = "rgba(189,151,104,.25)";
+      ctx.fillRect(x - 1, 576, 1, 36);
+    }
+
+    for (let i = 0; i < 82; i++) {
+      const x = wrap(i * 19 + 11 - state.distance * 22, 1240) - 20;
+      const height = 4 + ((i * 13) % 10);
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(195,169,114,.45)" : "rgba(53,78,62,.7)";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x, 615);
+      ctx.lineTo(x - 2, 615 - height);
+      ctx.moveTo(x, 615);
+      ctx.lineTo(x + 4, 615 - height * 0.75);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawRoad() {
+    const road = ctx.createLinearGradient(0, 615, 0, 700);
+    road.addColorStop(0, "#343d3d");
+    road.addColorStop(0.18, "#293238");
+    road.addColorStop(1, "#202a32");
+    ctx.fillStyle = road;
+    ctx.fillRect(0, 615, 1200, 85);
+    ctx.fillStyle = "rgba(220,190,143,.32)";
+    ctx.fillRect(0, 615, 1200, 1.5);
+    ctx.fillStyle = "rgba(232,211,169,.62)";
+    const roadShift = state.distance * 58;
+    for (let i = 0; i < 10; i++) {
+      const x = wrap(i * 205 + 80 - roadShift, 2050) - 250;
+      ctx.fillRect(x, 661, 68, 2.5);
+    }
+    ctx.fillStyle = "rgba(255,231,180,.12)";
+    ctx.fillRect(0, 620, 1200, 1);
+  }
+
+  function drawWind(seconds) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(237,241,231,.2)";
+    ctx.lineWidth = 1.15;
+    for (let i = 0; i < 9; i++) {
+      const x = wrap(i * 67 - seconds * 110 - state.distance * 1.4, 430) - 30;
+      const y = 285 + ((i * 47) % 210);
+      const length = 22 + (i % 3) * 12;
+      if (x < 405) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(Math.min(x + length, 408), y - 1);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function updateParticles(dt) {
+    if (reducedMotion || dt <= 0) return;
+
+    state.dustTimer += dt;
+    state.pebbleTimer += dt;
+
+    while (state.dustTimer >= 0.17) {
+      state.dustTimer -= 0.17;
+      state.particles.push({
+        kind: "dust",
+        x: 288 - Math.random() * 24,
+        y: 596 + Math.random() * 9,
+        vx: -14 - Math.random() * 24,
+        vy: -7 - Math.random() * 12,
+        age: 0,
+        life: 0.75 + Math.random() * 0.4,
+        radius: 3 + Math.random() * 4
+      });
+    }
+    while (state.pebbleTimer >= 0.52) {
+      state.pebbleTimer -= 0.52;
+      state.particles.push({
+        kind: "pebble",
+        x: 296 - Math.random() * 18,
+        y: 607,
+        vx: -75 - Math.random() * 50,
+        vy: -38 - Math.random() * 22,
+        age: 0,
+        life: 0.46,
+        radius: 1.5 + Math.random() * 1.2
+      });
+    }
+
+    for (const particle of state.particles) {
+      particle.age += dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      if (particle.kind === "pebble") particle.vy += 120 * dt;
+    }
+    state.particles = state.particles.filter(p => p.age < p.life && p.x < 410);
+  }
+
+  function drawParticles() {
+    ctx.save();
+    for (const particle of state.particles) {
+      const fade = clamp(1 - particle.age / particle.life, 0, 1);
+      if (particle.kind === "dust") {
+        ctx.globalAlpha = fade * 0.25;
+        ctx.fillStyle = "#d9c2a0";
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius * (0.8 + particle.age), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = fade * 0.85;
+        ctx.fillStyle = "#b5a58b";
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function renderScene() {
+    const phase = state.nightOverride ? 0.8 : (state.elapsed / 120) % 1;
+    const nightStrength = state.nightOverride ? 1 : clamp((phase - 0.62) / 0.15, 0, 1)
+      * (phase > 0.95 ? clamp((1 - phase) / 0.05, 0, 1) : 1);
+    const palette = getPalette(phase);
+    const seconds = state.elapsed;
+
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    ctx.clearRect(0, 0, viewWidth, viewHeight);
+    const outside = ctx.createLinearGradient(0, 0, 0, viewHeight);
+    outside.addColorStop(0, palette.top);
+    outside.addColorStop(1, palette.middle);
+    ctx.fillStyle = outside;
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+    const scale = Math.min(viewWidth / 1200, viewHeight / 700);
+    const offsetX = (viewWidth - 1200 * scale) / 2;
+    const offsetY = (viewHeight - 700 * scale) / 2;
+    ctx.setTransform(pixelRatio * scale, 0, 0, pixelRatio * scale, pixelRatio * offsetX, pixelRatio * offsetY);
+
+    drawSkyAndHills(palette, phase, seconds, nightStrength);
+    drawBirds(seconds);
+    drawFenceAndGrass();
+    drawRoad();
+    drawWind(seconds);
+
+    ctx.save();
+    ctx.filter = "blur(10px)";
+    ctx.fillStyle = "rgba(8,13,18,.42)";
+    ctx.beginPath();
+    ctx.ellipse(rearCx, 614, 72, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(frontCx, 614, 72, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawParticles();
+
+    const vignette = ctx.createRadialGradient(600, 345, 260, 600, 345, 780);
+    vignette.addColorStop(0, "rgba(7,12,22,0)");
+    vignette.addColorStop(1, "rgba(7,12,22,.34)");
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, 1200, 700);
+
+    ctx.save();
+    for (const speck of grain) {
+      ctx.globalAlpha = speck.a;
+      ctx.fillStyle = "#fff6df";
+      ctx.fillRect(speck.x, speck.y, 1, 1);
+    }
+    ctx.restore();
+  }
+
+  function setLeg(angle, hipX, hipY, prefix, kneeBias) {
+    const footX = crankCx + crankR * Math.cos(angle);
+    const footY = crankCy + crankR * Math.sin(angle);
+    const kneeX = hipX + (footX - hipX) * 0.53 + kneeBias;
+    const kneeY = hipY + (footY - hipY) * 0.52 - 3;
+
+    document.getElementById(`${prefix}Thigh`).setAttribute(
+      "d",
+      `M ${hipX} ${hipY} Q ${hipX - 2} ${hipY + 27} ${kneeX} ${kneeY}`
+    );
+    document.getElementById(`${prefix}Shin`).setAttribute(
+      "d",
+      `M ${kneeX} ${kneeY} Q ${kneeX + 4} ${kneeY + 20} ${footX} ${footY}`
+    );
+    document.getElementById(`${prefix}Foot`).setAttribute(
+      "d",
+      `M ${footX - 10} ${footY - 5} Q ${footX - 1} ${footY - 9} ${footX + 9} ${footY - 5} L ${footX + 18} ${footY - 1} Q ${footX + 19} ${footY + 2} ${footX + 11} ${footY + 4} L ${footX - 8} ${footY + 2} Z`
+    );
+  }
+
+  function updateRig() {
+    const wheelDegrees = ((state.wheelAngle * 180 / Math.PI) % 360 + 360) % 360;
+    const crankDegrees = ((state.crankAngle * 180 / Math.PI) % 360 + 360) % 360;
+    rearWheel.setAttribute("transform", `rotate(${wheelDegrees} ${rearCx} ${groundY - wheelR})`);
+    frontWheel.setAttribute("transform", `rotate(${wheelDegrees} ${frontCx} ${groundY - wheelR})`);
+    crank.setAttribute("transform", `rotate(${crankDegrees} ${crankCx} ${crankCy})`);
+
+    setLeg(state.crankAngle, 668, 354, "near", 13);
+    setLeg(state.crankAngle + Math.PI, 660, 350, "far", 7);
+
+    rig.style.translate = `0px ${state.bob.toFixed(2)}px`;
+
+    window.__rig = {
+      wheelAngle: state.wheelAngle,
+      crankAngle: state.crankAngle,
+      bob: state.bob,
+      facing: "right",
+      groundY,
+      rearCx,
+      rearCy: groundY - wheelR,
+      frontCx,
+      frontCy: groundY - wheelR,
+      wheelR
+    };
+  }
+
+  function updateBell() {
+    const age = state.bellAge;
+    const firstProgress = clamp(age / 0.72, 0, 1);
+    const secondProgress = clamp((age - 0.14) / 0.72, 0, 1);
+    rippleOne.setAttribute("r", String(5 + firstProgress * 39));
+    rippleOne.setAttribute("opacity", String((1 - firstProgress) * 0.85));
+    rippleTwo.setAttribute("r", String(5 + secondProgress * 39));
+    rippleTwo.setAttribute("opacity", String((1 - secondProgress) * 0.62));
+
+    if (state.bellLabelAge < 0.8) {
+      dingLabel.classList.add("visible");
+    } else {
+      dingLabel.classList.remove("visible");
+    }
+  }
+
+  function render() {
+    updateRig();
+    renderScene();
+    updateBell();
+    distanceReadout.textContent = `${Math.floor(state.distance)} m`;
+    speedReadout.textContent = `${Math.round(state.speed)} km/h`;
+  }
+
+  function frame(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = reducedMotion ? 0 : clamp((timestamp - lastTime) / 1000, 0, 0.05);
+    lastTime = timestamp;
+
+    if (!reducedMotion) {
+      state.elapsed += dt;
+      state.distance += (state.speed / 3.6) * dt;
+      const distancePixels = (state.speed / 3.6) * dt * 300;
+      state.wheelAngle += distancePixels / wheelR;
+      state.crankAngle += (state.speed / 3.6) * dt * 1.45;
+      state.bob = Math.sin(state.elapsed * 7.2) * 3;
+      state.bellAge += dt;
+      state.bellLabelAge += dt;
+      updateParticles(dt);
+    } else {
+      state.bob = 0;
+      state.bellAge = 10;
+      state.bellLabelAge = 10;
+    }
+
+    render();
+    if (!reducedMotion) requestAnimationFrame(frame);
+  }
+
+  function ringBell() {
+    state.bellAge = 0;
+    state.bellLabelAge = 0;
+    updateBell();
+  }
+
+  document.getElementById("stage").addEventListener("click", ringBell);
+  document.addEventListener("keydown", event => {
+    if (event.code === "Space") {
+      event.preventDefault();
+      ringBell();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      state.speed = clamp(state.speed - 3, 4, 42);
+      speedReadout.textContent = `${Math.round(state.speed)} km/h`;
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      state.speed = clamp(state.speed + 3, 4, 42);
+      speedReadout.textContent = `${Math.round(state.speed)} km/h`;
+    } else if (event.key.toLowerCase() === "n") {
+      state.nightOverride = !state.nightOverride;
+      if (reducedMotion) render();
+    }
+  });
+
+  window.addEventListener("resize", resize, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    lastTime = 0;
+  });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

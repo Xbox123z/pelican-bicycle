@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17253d">
+<title>鹈鹕骑行 / Pelican on a Bicycle</title>
+<style>
+  :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #10182b; }
+  body { position: relative; color: #fff7e9; }
+  #sky, #rig { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #sky { z-index: 0; }
+  #rig { z-index: 1; pointer-events: none; }
+  .vignette, .grain { position: fixed; inset: 0; pointer-events: none; }
+  .vignette { z-index: 3; background: radial-gradient(ellipse at 50% 44%, transparent 42%, rgba(7, 12, 24, .24) 77%, rgba(4, 8, 18, .64) 100%); }
+  .grain { z-index: 4; opacity: .11; mix-blend-mode: soft-light; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E"); }
+  .title { position: fixed; z-index: 5; top: clamp(20px, 4.5vh, 42px); left: clamp(20px, 4vw, 58px); pointer-events: none; text-shadow: 0 2px 18px rgba(8, 15, 29, .45); }
+  .title-cn { font-family: Georgia, "Noto Serif CJK SC", serif; font-size: clamp(25px, 3.1vw, 39px); font-weight: 500; letter-spacing: .08em; }
+  .title-en { margin-top: 5px; font-size: clamp(9px, 1vw, 12px); letter-spacing: .27em; font-weight: 650; color: #ffe6bf; }
+  .subtitle { margin-top: 10px; font-family: Georgia, serif; font-size: clamp(12px, 1.35vw, 15px); font-style: italic; color: rgba(255, 242, 222, .8); }
+  .hud { position: fixed; z-index: 5; left: clamp(20px, 4vw, 58px); bottom: max(24px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 20px; padding: 11px 15px; border: 1px solid rgba(255, 245, 224, .2); border-radius: 999px; background: rgba(14, 23, 39, .38); backdrop-filter: blur(9px); font-variant-numeric: tabular-nums; pointer-events: none; }
+  .metric { display: flex; align-items: baseline; gap: 6px; }
+  .metric-label { color: rgba(255, 255, 255, .66); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+  .metric-value { font-size: 15px; font-weight: 650; color: #fff7e9; }
+  .metric-unit { color: rgba(255, 255, 255, .7); font-size: 10px; }
+  .controls { position: fixed; z-index: 5; right: clamp(20px, 4vw, 58px); bottom: max(30px, env(safe-area-inset-bottom)); color: rgba(255, 247, 233, .72); font-size: 10px; letter-spacing: .08em; text-align: right; line-height: 1.8; pointer-events: none; }
+  .ding { position: fixed; z-index: 6; display: none; color: #fff1c7; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-shadow: 0 2px 12px rgba(0, 0, 0, .6); pointer-events: none; transform: translate(-45%, -150%); }
+  .ding.visible { display: block; animation: ding-pop .95s ease-out both; }
+  @keyframes ding-pop { 0% { opacity: 0; transform: translate(-45%, -100%) scale(.75); } 16% { opacity: 1; transform: translate(-45%, -150%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-45%, -190%) scale(1.05); } }
+  #bellRipple circle { fill: none; stroke: #ffe4a8; stroke-width: 2; opacity: 0; }
+  #bellRipple.ringing circle { animation: ripple 800ms ease-out both; }
+  #bellRipple.ringing circle:nth-child(2) { animation-delay: 150ms; }
+  @keyframes ripple { 0% { r: 5px; opacity: .8; } 100% { r: 29px; opacity: 0; } }
+  @media (max-width: 540px) {
+    .hud { gap: 12px; padding: 9px 12px; }
+    .controls { font-size: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<div class="title" aria-label="鹈鹕骑行, Pelican on a Bicycle">
+  <div class="title-cn">鹈鹕骑行</div>
+  <div class="title-en">PELICAN ON A BICYCLE</div>
+  <div class="subtitle">Where the road unwinds, the sky learns to fly.</div>
+</div>
+
+<div class="hud" aria-live="polite">
+  <div class="metric"><span class="metric-label">Distance</span><span class="metric-value" id="distance">0.00</span><span class="metric-unit">m</span></div>
+  <div class="metric"><span class="metric-label">Speed</span><span class="metric-value" id="speed">18.0</span><span class="metric-unit">km/h</span></div>
+</div>
+<div class="controls">← / → SPEED&nbsp;&nbsp; · &nbsp;&nbsp;N NIGHT&nbsp;&nbsp; · &nbsp;&nbsp;SPACE / CLICK BELL</div>
+<div id="ding" class="ding" aria-hidden="true">Ding!</div>
+
+<svg id="rig" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid meet" role="img" aria-label="A pelican in strict side profile rides a bicycle to the right">
+  <defs>
+    <linearGradient id="framePaint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe2a9"/>
+      <stop offset=".45" stop-color="#df9a58"/>
+      <stop offset="1" stop-color="#8f503f"/>
+    </linearGradient>
+    <linearGradient id="birdFeathers" x1=".2" y1="0" x2=".95" y2="1">
+      <stop offset="0" stop-color="#fff9e9"/>
+      <stop offset=".52" stop-color="#e6e5dc"/>
+      <stop offset="1" stop-color="#9eaab6"/>
+    </linearGradient>
+    <linearGradient id="wingFeathers" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8f2e7"/>
+      <stop offset="1" stop-color="#8493a3"/>
+    </linearGradient>
+    <linearGradient id="beakGold" x1="0" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#ffd477"/>
+      <stop offset=".5" stop-color="#f19b48"/>
+      <stop offset="1" stop-color="#c66443"/>
+    </linearGradient>
+    <filter id="birdGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/>
+      <feFlood flood-color="#ffd38d" flood-opacity=".28" result="warm"/>
+      <feComposite in="warm" in2="blur" operator="in" result="halo"/>
+      <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+
+  <line id="ground" x1="0" y1="582" x2="1200" y2="582" data-y="582" stroke="rgba(255,245,222,.2)" stroke-width="1"/>
+
+  <g id="bicycle">
+    <g id="rearWheel" data-cx="465" data-cy="500" data-r="82">
+      <g class="spokes" transform="rotate(0 465 500)" stroke="#d6d3c8" stroke-opacity=".62" stroke-width="1.5">
+        <circle cx="465" cy="500" r="82" fill="#141b25" stroke="#111923" stroke-width="9"/>
+        <circle cx="465" cy="500" r="73" fill="none" stroke="#a9b5b4" stroke-opacity=".48" stroke-width="2"/>
+        <circle cx="465" cy="500" r="66" fill="none" stroke="#d2d3ca" stroke-opacity=".46" stroke-width="1.5"/>
+        <path d="M465 434V566 M399 500H531 M418.3 453.3L511.7 546.7 M418.3 546.7L511.7 453.3 M440 438.1L490 561.9 M403.1 475L526.9 525 M403.1 525L526.9 475 M440 561.9L490 438.1"/>
+        <circle cx="465" cy="500" r="8" fill="#e6bb7c" stroke="#513e35" stroke-width="2"/>
+      </g>
+    </g>
+
+    <g id="frontWheel" data-cx="735" data-cy="500" data-r="82">
+      <g class="spokes" transform="rotate(0 735 500)" stroke="#d6d3c8" stroke-opacity=".62" stroke-width="1.5">
+        <circle cx="735" cy="500" r="82" fill="#141b25" stroke="#111923" stroke-width="9"/>
+        <circle cx="735" cy="500" r="73" fill="none" stroke="#a9b5b4" stroke-opacity=".48" stroke-width="2"/>
+        <circle cx="735" cy="500" r="66" fill="none" stroke="#d2d3ca" stroke-opacity=".46" stroke-width="1.5"/>
+        <path d="M735 434V566 M669 500H801 M688.3 453.3L781.7 546.7 M688.3 546.7L781.7 453.3 M710 438.1L760 561.9 M673.1 475L796.9 525 M673.1 525L796.9 475 M710 561.9L760 438.1"/>
+        <circle cx="735" cy="500" r="8" fill="#e6bb7c" stroke="#513e35" stroke-width="2"/>
+      </g>
+    </g>
+
+    <g fill="none" stroke="url(#framePaint)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M465 500L555 378L600 455L465 500"/>
+      <path d="M600 455L690 378L735 500"/>
+      <path d="M555 378L690 378"/>
+      <path d="M555 378L548 352"/>
+      <path d="M690 378L701 350L735 500"/>
+      <path d="M465 500L600 455L735 500"/>
+    </g>
+    <path d="M519 354L570 354" fill="none" stroke="#302a2b" stroke-width="12" stroke-linecap="round"/>
+    <path d="M519 351L570 351" fill="none" stroke="#e5c493" stroke-width="4" stroke-linecap="round"/>
+    <path d="M699 351L728 351L737 359M699 351L691 357" fill="none" stroke="#292c31" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M704 354L727 354" fill="none" stroke="#e3c18b" stroke-width="2" stroke-linecap="round"/>
+
+    <g id="crank" transform="rotate(0 600 455)">
+      <path d="M600 455L642 455M600 455L558 455" stroke="#d5aa70" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="642" cy="455" r="7" fill="#262b31" stroke="#e6c58e" stroke-width="2"/>
+      <circle cx="558" cy="455" r="7" fill="#262b31" stroke="#e6c58e" stroke-width="2"/>
+      <circle cx="600" cy="455" r="13" fill="#282d33" stroke="#e4bf82" stroke-width="3"/>
+      <circle cx="600" cy="455" r="4" fill="#fff0cf"/>
+    </g>
+
+    <g id="bellRipple">
+      <circle cx="720" cy="345" r="5"/>
+      <circle cx="720" cy="345" r="5"/>
+    </g>
+    <circle cx="720" cy="345" r="5" fill="#f3d9a8" stroke="#322e30" stroke-width="2"/>
+  </g>
+
+  <g id="pelican" data-beak-x="817" data-tail-x="480">
+    <g id="farLeg" opacity=".28">
+      <path id="farLegStroke" d="" fill="none" stroke="#a85f42" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="farLegHighlight" d="" fill="none" stroke="#e5a56d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="farFoot" d="" fill="#cf8054" stroke="#643f37" stroke-width="2" stroke-linejoin="round"/>
+    </g>
+    <g id="nearLeg">
+      <path id="nearLegStroke" d="" fill="none" stroke="#a85f42" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="nearLegHighlight" d="" fill="none" stroke="#f0b274" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path id="nearFoot" d="" fill="#e4955f" stroke="#573a34" stroke-width="2" stroke-linejoin="round"/>
+    </g>
+
+    <path d="M541 332Q516 321 480 326Q507 343 484 355Q523 355 550 350Z" fill="#c6ced0" stroke="#717e88" stroke-width="2"/>
+    <path d="M547 332Q522 333 492 346M548 340Q523 345 494 350" fill="none" stroke="#8c9aa4" stroke-width="2" stroke-linecap="round"/>
+
+    <path d="M536 354Q533 324 556 306Q582 287 617 299Q648 310 663 343Q667 359 650 371Q614 389 570 373Q548 367 536 354Z" fill="url(#birdFeathers)" stroke="#778695" stroke-width="2.5"/>
+    <path d="M551 332Q579 305 611 315Q633 322 643 344Q615 344 596 360Q572 365 551 350Z" fill="url(#wingFeathers)" stroke="#8794a0" stroke-width="2"/>
+    <path d="M562 338Q582 330 607 325M567 347Q591 338 619 335M576 355Q599 347 627 344" fill="none" stroke="#a4adb3" stroke-width="2" stroke-linecap="round"/>
+    <path d="M620 326Q635 304 645 281Q650 267 659 259" fill="none" stroke="#d9dedb" stroke-width="24" stroke-linecap="round"/>
+    <path d="M622 326Q640 302 651 277" fill="none" stroke="#fff4df" stroke-opacity=".72" stroke-width="5" stroke-linecap="round"/>
+    <ellipse cx="675" cy="251" rx="33" ry="29" fill="url(#birdFeathers)" stroke="#7d8992" stroke-width="2"/>
+    <path d="M688 240Q746 234 817 239Q781 253 704 258Z" fill="url(#beakGold)" stroke="#8a503d" stroke-width="2"/>
+    <path d="M699 257Q749 252 792 257Q772 282 735 279Q710 276 699 257Z" fill="#e78956" stroke="#9e553d" stroke-width="2"/>
+    <path d="M708 258Q746 258 780 260" fill="none" stroke="#ffca78" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="683" cy="245" r="4.3" fill="#27313a"/>
+    <circle cx="684.3" cy="243.8" r="1.25" fill="#fff8e9"/>
+    <path d="M650 229Q663 216 681 223" fill="none" stroke="#fff2dc" stroke-opacity=".75" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>
+
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("sky");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const rig = document.getElementById("rig");
+  const rearWheel = document.getElementById("rearWheel");
+  const frontWheel = document.getElementById("frontWheel");
+  const crank = document.getElementById("crank");
+  const pelican = document.getElementById("pelican");
+  const distanceReadout = document.getElementById("distance");
+  const speedReadout = document.getElementById("speed");
+  const ding = document.getElementById("ding");
+  const ripple = document.getElementById("bellRipple");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const GROUND_Y = 582;
+  const REAR = { x: 465, y: 500, r: 82 };
+  const FRONT = { x: 735, y: 500, r: 82 };
+  const CRANK = { x: 600, y: 455, r: 42 };
+  let width = 1;
+  let height = 1;
+  let pixelRatio = 1;
+  let svgScale = 1;
+  let svgOffsetX = 0;
+  let svgOffsetY = 0;
+  let simTime = 0;
+  let distanceMeters = 0;
+  let speedKmh = 18;
+  let wheelAngle = 0;
+  let crankAngle = 0;
+  let bob = 0;
+  let nightOverride = false;
+  let lastFrame = 0;
+  let dustTimer = 0;
+  let pebbleTimer = 0;
+  let particles = [];
+  let pebbles = [];
+  let winds = [];
+  let audioContext = null;
+
+  const stars = Array.from({ length: 95 }, (_, i) => ({
+    x: ((i * 197 + 31) % 997) / 997,
+    y: ((i * 113 + 19) % 491) / 1000,
+    size: .55 + ((i * 17) % 13) / 10,
+    phase: i * 1.73
+  }));
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(width * pixelRatio));
+    canvas.height = Math.max(1, Math.round(height * pixelRatio));
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    svgScale = Math.min(width / 1200, height / 700);
+    svgOffsetX = (width - 1200 * svgScale) / 2;
+    svgOffsetY = (height - 700 * svgScale) / 2;
+  }
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  function svgPoint(x, y) {
+    return { x: svgOffsetX + x * svgScale, y: svgOffsetY + y * svgScale };
+  }
+
+  function smoothstep(a, b, x) {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function mixColor(a, b, amount) {
+    const t = Math.max(0, Math.min(1, amount));
+    const parse = value => value.match(/[a-f\d]{2}/gi).map(part => parseInt(part, 16));
+    const aa = parse(a);
+    const bb = parse(b);
+    return "rgb(" + aa.map((v, i) => Math.round(v + (bb[i] - v) * t)).join(",") + ")";
+  }
+
+  function cycleColor(colors, phase) {
+    const position = phase * colors.length;
+    const index = Math.floor(position) % colors.length;
+    const next = (index + 1) % colors.length;
+    return mixColor(colors[index], colors[next], position - Math.floor(position));
+  }
+
+  function drawRidge(baseY, amplitude, spacing, offset, color, phase) {
+    ctx.beginPath();
+    ctx.moveTo(-spacing, height);
+    for (let x = -spacing; x <= width + spacing; x += 8) {
+      const worldX = x + offset;
+      const y = baseY
+        + Math.sin(worldX / spacing * Math.PI * 2 + phase) * amplitude
+        + Math.sin(worldX / (spacing * .57) + phase * 1.8) * amplitude * .38;
+      if (x === -spacing) ctx.lineTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width + spacing, height);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawBirdMark(x, y, scale, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#29374a";
+    ctx.lineWidth = 1.5 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x - 7 * scale, y);
+    ctx.quadraticCurveTo(x - 3 * scale, y - 5 * scale, x, y);
+    ctx.quadraticCurveTo(x + 4 * scale, y - 5 * scale, x + 8 * scale, y - 1 * scale);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPostAndGrass(groundScreenY, nearOffset) {
+    const spacing = 145;
+    const offset = ((nearOffset % spacing) + spacing) % spacing;
+    for (let x = -spacing - offset; x < width + spacing; x += spacing) {
+      const postX = x;
+      ctx.strokeStyle = "rgba(49,56,57,.48)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(postX, groundScreenY - 45);
+      ctx.lineTo(postX, groundScreenY + 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(218,190,144,.34)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(postX - 7, groundScreenY - 31);
+      ctx.lineTo(postX + 7, groundScreenY - 31);
+      ctx.stroke();
+    }
+
+    const grassSpacing = 47;
+    const grassOffset = ((nearOffset * 1.7 % grassSpacing) + grassSpacing) % grassSpacing;
+    for (let x = -grassSpacing - grassOffset; x < width + grassSpacing; x += grassSpacing) {
+      const h = 5 + ((Math.floor((x + grassOffset + 10000) / grassSpacing) * 7) % 9);
+      ctx.strokeStyle = "rgba(161,170,126,.38)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, groundScreenY + 1);
+      ctx.lineTo(x - 3, groundScreenY - h);
+      ctx.moveTo(x, groundScreenY + 1);
+      ctx.lineTo(x + 4, groundScreenY - h * .72);
+      ctx.stroke();
+    }
+  }
+
+  function drawScenery() {
+    const phase = (simTime / 150) % 1;
+    const skyTop = cycleColor(["#eba980", "#83bbd2", "#db896d", "#101a34"], phase);
+       const skyBottom = cycleColor(["#f6c89a", "#d4e8df", "#e7a18a", "#27324d"], phase);
+    const naturalNight = Math.max(
+      1 - smoothstep(.02, .25, phase),
+      smoothstep(.64, .82, phase)
+    );
+    const nightLevel = nightOverride ? 1 : naturalNight;
+    const groundScreenY = svgPoint(0, GROUND_Y).y;
+    const worldOffset = distanceMeters * 34;
+    const skyGradient = ctx.createLinearGradient(0, 0, 0, Math.max(height, 1));
+    skyGradient.addColorStop(0, mixColor(skyTop, "#10182f", nightLevel * .76));
+    skyGradient.addColorStop(.7, mixColor(skyBottom, "#293451", nightLevel * .58));
+    skyGradient.addColorStop(1, mixColor("#c79a72", "#202a3d", nightLevel * .62));
+    ctx.fillStyle = skyGradient;
+    ctx.fillRect(0, 0, width, height);
+
+    const arcPhase = (phase + .08) % 1;
+    const celestialX = width * (-.04 + arcPhase * 1.08);
+    const celestialY = height * (.15 + Math.sin(arcPhase * Math.PI) * .27);
+    const celestialRadius = Math.max(12, Math.min(34, width * .025));
+    if (nightLevel < .72) {
+      ctx.save();
+      ctx.globalAlpha = 1 - nightLevel;
+      ctx.shadowColor = "#ffe0a2";
+      ctx.shadowBlur = 35;
+      ctx.fillStyle = "#ffe4ae";
+      ctx.beginPath();
+      ctx.arc(celestialX, celestialY, celestialRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (nightLevel > .12) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, nightLevel * 1.3);
+      ctx.shadowColor = "#d8e6ff";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = "#e6edfa";
+      ctx.beginPath();
+      ctx.arc(celestialX, celestialY, celestialRadius * .72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath();
+      ctx.arc(celestialX + celestialRadius * .32, celestialY - celestialRadius * .18, celestialRadius * .67, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const star of stars) {
+      const twinkle = .35 + .65 * (Math.sin(simTime * 2.2 + star.phase) * .5 + .5);
+      const alpha = nightLevel * twinkle;
+      if (alpha < .025) continue;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#fff3d4";
+      ctx.beginPath();
+      ctx.arc(star.x * width, star.y * height, star.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const cloudOffset = worldOffset * .035;
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * width * .29 - cloudOffset) % (width + 230) + width + 230) % (width + 230) - 100;
+      const y = height * (.16 + (i % 3) * .075);
+      ctx.save();
+      ctx.globalAlpha = .12 * (1 - nightLevel * .45);
+      ctx.fillStyle = "#fff1dc";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 62, 9, -.04, 0, Math.PI * 2);
+      ctx.ellipse(x + 35, y - 4, 38, 7, .03, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawRidge(groundScreenY - height * .21, height * .035, Math.max(210, width * .27), worldOffset * .045, mixColor("#b09b8c", "#25334b", nightLevel * .76), .7);
+    drawRidge(groundScreenY - height * .12, height * .026, Math.max(150, width * .2), worldOffset * .12, mixColor("#7f887d", "#27344a", nightLevel * .78), 2.2);
+    drawRidge(groundScreenY - height * .055, height * .018, Math.max(100, width * .14), worldOffset * .28, mixColor("#626d60", "#263348", nightLevel * .76), 4.1);
+
+    ctx.fillStyle = mixColor("#62604d", "#202a38", nightLevel * .68);
+    ctx.fillRect(0, groundScreenY, width, Math.max(0, height - groundScreenY));
+    const roadGradient = ctx.createLinearGradient(0, groundScreenY, 0, height);
+    roadGradient.addColorStop(0, mixColor("#42464a", "#252c39", nightLevel * .58));
+    roadGradient.addColorStop(1, mixColor("#242b32", "#171e2b", nightLevel * .5));
+    ctx.fillStyle = roadGradient;
+    ctx.fillRect(0, groundScreenY, width, Math.max(0, height - groundScreenY));
+
+    ctx.strokeStyle = mixColor("rgba(243,220,184,.22)", "rgba(181,199,230,.18)", nightLevel);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, groundScreenY);
+    ctx.lineTo(width, groundScreenY);
+    ctx.stroke();
+
+    const dashSpacing = 180 * Math.max(.55, svgScale);
+    const dashOffset = ((worldOffset * svgScale) % dashSpacing + dashSpacing) % dashSpacing;
+    ctx.save();
+    ctx.globalAlpha = .3;
+    ctx.strokeStyle = "#dbc39a";
+    ctx.lineWidth = 2;
+    for (let x = -dashSpacing - dashOffset; x < width + dashSpacing; x += dashSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, groundScreenY + Math.max(34, height * .09));
+      ctx.lineTo(x + 42 * Math.max(.6, svgScale), groundScreenY + Math.max(34, height * .09));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    drawPostAndGrass(groundScreenY, worldOffset * .58);
+
+    const birdSpacing = 195;
+    const birdOffset = ((worldOffset * .075) % birdSpacing + birdSpacing) % birdSpacing;
+    for (let x = -birdSpacing - birdOffset; x < width + birdSpacing; x += birdSpacing) {
+      const index = Math.floor((x + birdOffset + width * 2) / birdSpacing);
+      drawBirdMark(x, height * (.28 + (index % 4) * .045), .65 + (index % 3) * .18, .28 * (1 - nightLevel * .5));
+    }
+
+    ctx.save();
+    ctx.globalAlpha = .18;
+    ctx.fillStyle = "#080d16";
+    for (const wheel of [REAR, FRONT]) {
+      const point = svgPoint(wheel.x, GROUND_Y);
+      ctx.beginPath();
+      ctx.ellipse(point.x, point.y + 2, wheel.r * svgScale * .92, Math.max(2, 7 * svgScale), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (dt > 0) {
+      dustTimer += dt;
+      pebbleTimer += dt;
+      while (dustTimer > .13 && speedKmh > 1) {
+        dustTimer -= .13;
+        particles.push({
+          x: REAR.x - REAR.r * .8,
+          y: GROUND_Y - 4,
+          vx: -(22 + Math.random() * 32),
+          vy: -(10 + Math.random() * 24),
+          age: 0,
+          life: .65 + Math.random() * .45,
+          size: 2 + Math.random() * 5
+        });
+      }
+      while (pebbleTimer > .48 && speedKmh > 2) {
+        pebbleTimer -= .48;
+        pebbles.push({
+          x: REAR.x - REAR.r * .72,
+          y: GROUND_Y - 2,
+          vx: -(50 + Math.random() * 45),
+          vy: -(18 + Math.random() * 16),
+          age: 0,
+          life: .42
+        });
+      }
+      for (const particle of particles) {
+        particle.age += dt;
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        particle.vy += 24 * dt;
+      }
+      particles = particles.filter(particle => particle.age < particle.life);
+      for (const pebble of pebbles) {
+        pebble.age += dt;
+        pebble.x += pebble.vx * dt;
+        pebble.y += pebble.vy * dt;
+        pebble.vy += 100 * dt;
+      }
+      pebbles = pebbles.filter(pebble => pebble.age < pebble.life);
+      for (const streak of winds) {
+        streak.x -= streak.speed * dt;
+        if (streak.x < -streak.length) {
+          streak.x = width + Math.random() * width * .35;
+          streak.y = Math.random() * Math.max(1, groundScreenY * .78);
+        }
+      }
+    }
+
+    for (const particle of particles) {
+      const point = svgPoint(particle.x, particle.y);
+      const fade = Math.max(0, 1 - particle.age / particle.life);
+      ctx.globalAlpha = fade * .24;
+      ctx.fillStyle = "#d9b795";
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, particle.size * svgScale * (1 + particle.age), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const pebble of pebbles) {
+      const point = svgPoint(pebble.x, pebble.y);
+      ctx.globalAlpha = Math.max(0, 1 - pebble.age / pebble.life) * .75;
+      ctx.fillStyle = "#d6c6a9";
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, Math.max(1, 1.7 * svgScale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,244,218,.32)";
+    ctx.lineWidth = 1;
+    for (const streak of winds) {
+      ctx.globalAlpha = .16 + .22 * (streak.y / Math.max(1, height));
+      ctx.beginPath();
+      ctx.moveTo(streak.x, streak.y);
+      ctx.lineTo(streak.x + streak.length, streak.y - 1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function pedalPoint(angleDegrees, xOffset = 0) {
+    const angle = angleDegrees * Math.PI / 180;
+    return {
+      x: CRANK.x + Math.cos(angle) * CRANK.r + xOffset,
+      y: CRANK.y + Math.sin(angle) * CRANK.r
+    };
+  }
+
+  function setLeg(prefix, point) {
+    const hipX = 613;
+    const hipY = 363;
+    const kneeX = (hipX + point.x) * .5 + 8;
+    const kneeY = (hipY + point.y) * .5 - 12;
+    const legPath = `M${hipX} ${hipY} Q${hipX + 9} ${hipY + 18} ${kneeX} ${kneeY} Q${kneeX + 3} ${kneeY + 11} ${point.x} ${point.y - 4}`;
+    document.getElementById(prefix + "LegStroke").setAttribute("d", legPath);
+    document.getElementById(prefix + "LegHighlight").setAttribute(
+      "d",
+      `M${hipX + 1} ${hipY + 4} Q${hipX + 8} ${hipY + 20} ${kneeX - 1} ${kneeY} Q${kneeX + 1} ${kneeY + 10} ${point.x - 1} ${point.y - 5}`
+    );
+    document.getElementById(prefix + "Foot").setAttribute(
+      "d",
+      `M${point.x - 13} ${point.y - 7} Q${point.x - 5} ${point.y - 12} ${point.x + 5} ${point.y - 7} L${point.x + 22} ${point.y - 5} Q${point.x + 27} ${point.y - 4} ${point.x + 24} ${point.y + 1} L${point.x - 7} ${point.y + 2} Q${point.x - 14} ${point.y + 1} ${point.x - 13} ${point.y - 7}Z`
+    );
+  }
+
+  const rearSpokes = rearWheel.querySelector(".spokes");
+  const frontSpokes = frontWheel.querySelector(".spokes");
+  const bike = document.getElementById("bicycle");
+
+  function updateRig() {
+    const travelPerFrame = speedKmh / 3.6;
+    bob = reducedMotion ? 0 : Math.sin(simTime * 7.4) * 3;
+    const pitch = reducedMotion ? 0 : Math.sin(simTime * 4.1) * 1.15;
+    const transform = `translate(0 ${bob.toFixed(2)}) rotate(${pitch.toFixed(2)} 600 455)`;
+    bike.setAttribute("transform", transform);
+    pelican.setAttribute("transform", transform);
+
+    rearSpokes.setAttribute("transform", `rotate(${wheelAngle.toFixed(2)} ${REAR.x} ${REAR.y})`);
+    frontSpokes.setAttribute("transform", `rotate(${wheelAngle.toFixed(2)} ${FRONT.x} ${FRONT.y})`);
+    crank.setAttribute("transform", `rotate(${crankAngle.toFixed(2)} ${CRANK.x} ${CRANK.y})`);
+
+    setLeg("near", pedalPoint(crankAngle));
+    setLeg("far", pedalPoint(crankAngle + 180, -5));
+
+    distanceReadout.textContent = distanceMeters.toFixed(2);
+    speedReadout.textContent = speedKmh.toFixed(1);
+
+    window.__rig = {
+      wheelAngle,
+      crankAngle,
+      bob,
+      facing: "right",
+      groundY: GROUND_Y,
+      rearCx: REAR.x,
+      rearCy: REAR.y,
+      frontCx: FRONT.x,
+      frontCy: FRONT.y,
+      wheelR: REAR.r
+    };
+    void travelPerFrame;
+  }
+
+  winds = Array.from({ length: 16 }, (_, index) => ({
+    x: (index / 16) * width,
+    y: height * (.12 + ((index * 37) % 67) / 100),
+    length: 16 + (index % 4) * 11,
+    speed: 42 + (index % 5) * 24
+  }));
+
+  function ringBell() {
+    ripple.classList.remove("ringing");
+    void ripple.getBoundingClientRect();
+    ripple.classList.add("ringing");
+    window.setTimeout(() => ripple.classList.remove("ringing"), 950);
+
+    const point = svgPoint(720, 345);
+    ding.style.left = point.x + "px";
+    ding.style.top = point.y + "px";
+    ding.classList.remove("visible");
+    void ding.offsetWidth;
+    ding.classList.add("visible");
+    window.setTimeout(() => ding.classList.remove("visible"), 1000);
+
+    try {
+      audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioContext.state === "suspended") audioContext.resume();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(660, audioContext.currentTime + .22);
+      gain.gain.setValueAtTime(.0001, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.08, audioContext.currentTime + .015);
+      gain.gain.exponentialRampToValueAtTime(.0001, audioContext.currentTime + .42);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + .44);
+    } catch (error) {
+      // The visual bell remains available when audio is unavailable.
+    }
+  }
+
+  document.addEventListener("click", ringBell);
+  document.addEventListener("keydown", event => {
+    if (event.code === "Space") {
+      event.preventDefault();
+      ringBell();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      speedKmh = Math.max(0, speedKmh - 2);
+      speedReadout.textContent = speedKmh.toFixed(1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      speedKmh = Math.min(48, speedKmh + 2);
+      speedReadout.textContent = speedKmh.toFixed(1);
+    } else if (event.key.toLowerCase() === "n") {
+      nightOverride = !nightOverride;
+      if (reducedMotion) drawScenery();
+    }
+  });
+
+  function frame(now) {
+    const dt = Math.min(.05, Math.max(0, (now - lastFrame) / 1000));
+    lastFrame = now;
+    if (!reducedMotion) {
+      simTime += dt;
+      const distanceThisFrame = speedKmh / 3.6 * dt;
+      distanceMeters += distanceThisFrame;
+      wheelAngle = (wheelAngle + distanceThisFrame / REAR.r * 180 / Math.PI) % 360;
+      crankAngle = (crankAngle + distanceThisFrame / CRANK.r * 180 / Math.PI) % 360;
+    }
+    updateRig();
+    drawScenery(reducedMotion ? 0 : dt);
+    if (!reducedMotion) requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", () => {
+    if (reducedMotion) drawScenery();
+  }, { passive: true });
+
+  lastFrame = performance.now();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
